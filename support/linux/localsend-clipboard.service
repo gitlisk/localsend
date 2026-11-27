@@ -1,0 +1,23 @@
+[Unit]
+Description=LocalSend trusted clipboard receiver
+Documentation=https://github.com/localsend/localsend
+PartOf=graphical-session.target
+After=graphical-session.target
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+Environment="XDG_CONFIG_HOME=%h/.config/localsend-clipboard"
+ExecStart="%h/.local/bin/localsend-clipboard" --alias "Linux Clipboard" --destination "%h/.local/share/localsend-clipboard/inbox" serve
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=10
+UMask=0077
+NoNewPrivileges=yes
+MemoryMax=768M
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=graphical-session.target

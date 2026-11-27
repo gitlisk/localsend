@@ -1,6 +1,7 @@
 //! The device list overlay: paired and discovered devices, with the send
-//! and unpair actions.
+//! verify, pair, and unpair actions.
 
+use super::receive::verification_text;
 use super::{App, Overlay};
 use crate::device_list::{DeviceHost, DeviceList, DeviceListOutcome, DeviceRow, Row};
 use crate::picker::PickerTarget;
@@ -100,10 +101,44 @@ impl App {
                     }
                 }
             }
+            DeviceListOutcome::Verify { fingerprint } => {
+                self.close_overlay();
+                self.verify_device(&fingerprint);
+            }
             DeviceListOutcome::Pair { fingerprint } => self.pair(&fingerprint),
             DeviceListOutcome::Unpair { fingerprint } => self.unpair(&fingerprint),
         }
         false
+    }
+
+    /// Shows the same combined certificate text as the phone before the
+    /// user starts a transfer. This action does not authorize the device.
+    fn verify_device(&mut self, fingerprint: &str) {
+        let Some(stored) = self.discovery.device_by_fingerprint(fingerprint) else {
+            self.ui.log(
+                Category::Discovery,
+                "This device is not currently discovered. Open LocalSend on the phone and try again.",
+            );
+            return;
+        };
+        if !stored.verified {
+            self.ui.log(
+                Category::Discovery,
+                "This device has not proved its certificate identity. Enable encryption on the phone and rediscover it before verifying or pairing.",
+            );
+            return;
+        }
+        let alias = sanitize::single_line(&stored.device.alias);
+        self.ui.log(
+            Category::Discovery,
+            &format!(
+                "{alias}: Verification text\n{}\n\
+                 On Android, open this receiver's Verify > Text page and compare the complete text.\n\
+                 If it matches, return to Android's Send page, send a picture, and press P here on that request.\n\
+                 Displaying this text does not pair the device.",
+                verification_text(&self.storage.identity.fingerprint, &stored.device.fingerprint)
+            ),
+        );
     }
 
     /// Pairs a discovered device; the list stays open and refreshes (the
@@ -113,6 +148,14 @@ impl App {
         let Some(stored) = self.discovery.device_by_fingerprint(fingerprint) else {
             return;
         };
+        if !stored.verified {
+            self.close_overlay();
+            self.ui.log(
+                Category::Discovery,
+                "Cannot pair this device: its certificate identity has not been verified over HTTPS. Enable encryption on the phone and rediscover it.",
+            );
+            return;
+        }
         let alias = sanitize::single_line(&stored.device.alias);
         match self.storage.paired.insert(
             fingerprint.to_string(),

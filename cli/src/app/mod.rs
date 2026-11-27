@@ -4,6 +4,8 @@ mod headless;
 mod keys;
 mod receive;
 mod sending;
+#[cfg(target_os = "linux")]
+mod serve;
 mod status;
 mod target;
 mod web_link;
@@ -85,6 +87,16 @@ pub enum AppEvent {
 
 pub async fn run(args: Args) -> anyhow::Result<()> {
     let (payload, target) = match &args.command {
+        Some(Command::PairedCount) => {
+            println!("{}", storage::paired_count()?);
+            return Ok(());
+        }
+        Some(Command::Serve) => {
+            #[cfg(target_os = "linux")]
+            return serve::run(storage::Repository::load(&args)?).await;
+            #[cfg(not(target_os = "linux"))]
+            anyhow::bail!("The clipboard service is only available on Linux");
+        }
         Some(Command::Send { to, text, paths }) => {
             let payload = match text {
                 Some(text) => Payload::Text(sending::read_text(text)?),

@@ -114,6 +114,14 @@ fn message_of(files: &HashMap<String, FileDto>) -> Option<&str> {
 /// Maximum number of files listed in an incoming request prompt.
 const MAX_LISTED_FILES: usize = 20;
 
+/// Matches the Android app's Verify -> Text representation. Comparing this
+/// once authenticates the two certificate identities before persisting trust.
+pub(super) fn verification_text(local: &str, remote: &str) -> String {
+    let mut fingerprints = [local, remote];
+    fingerprints.sort_unstable();
+    fingerprints.concat()
+}
+
 /// The user's decision on a [`PendingReceive`].
 #[derive(Debug, PartialEq)]
 pub(super) enum Answer {
@@ -208,6 +216,16 @@ impl App {
                         lines.push(format!(
                             "  ... and {} more",
                             sorted.len() - MAX_LISTED_FILES
+                        ));
+                    }
+                    if verified {
+                        lines.push(format!(
+                            "\nConfirm this is the same complete text you compared on Android before sending:\n{}\n\
+                             Pair only when the text matches.",
+                            verification_text(
+                                &self.storage.identity.fingerprint,
+                                &sender.fingerprint
+                            )
                         ));
                     }
                     // Unverified senders have no stable identity worth pairing:
@@ -532,7 +550,7 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAX_MESSAGE_BYTES, message_of};
+    use super::{MAX_MESSAGE_BYTES, message_of, verification_text};
     use localsend::model::transfer::FileDto;
     use std::collections::HashMap;
 
@@ -567,5 +585,15 @@ mod tests {
         assert_eq!(message_of(&text_request(&text, 1)), None);
         // Nor send a short preview of a large file.
         assert_eq!(message_of(&text_request("preview", 42_000_000)), None);
+    }
+
+    #[test]
+    fn verification_text_matches_both_devices_and_changes_with_identity() {
+        let local = "A1".repeat(32);
+        let remote = "B2".repeat(32);
+        let expected = format!("{local}{remote}");
+        assert_eq!(verification_text(&local, &remote), expected);
+        assert_eq!(verification_text(&remote, &local), expected);
+        assert_ne!(verification_text(&local, &"C3".repeat(32)), expected);
     }
 }

@@ -1,5 +1,11 @@
 # LocalSend
 
+## Linux clipboard receiver fork
+
+This branch adds an unattended, paired-device-only Linux clipboard receiver.
+See [Android to Linux clipboard](README-clipboard.md) for behavior, installation,
+one-time verification, and the implementation's current limits.
+
 [![CI status][ci-badge]][ci-workflow]
 [![Translations][translate-badge]][translate-link]
 [![Packaging status][packaging-badge]][packaging-link]

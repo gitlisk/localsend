@@ -57,6 +57,9 @@ pub enum DeviceListOutcome {
     /// The user wants to send files to this device.
     Send { fingerprint: String },
 
+    /// The user wants to compare this device's identity before pairing.
+    Verify { fingerprint: String },
+
     /// The user wants to pair this discovered device.
     Pair { fingerprint: String },
 
@@ -143,6 +146,13 @@ impl DeviceList {
                     };
                 }
             }
+            KeyCode::Char(c) if c.eq_ignore_ascii_case(&'v') => {
+                if let Some(device) = self.selected_device() {
+                    return DeviceListOutcome::Verify {
+                        fingerprint: device.fingerprint.clone(),
+                    };
+                }
+            }
             _ => {}
         }
         self.draw();
@@ -199,7 +209,7 @@ impl DeviceList {
         } = self;
 
         let help = vec![
-            Line::raw(" ↑/↓: navigate  Enter: send  P: pair/unpair  Esc: close"),
+            Line::raw(" ↑/↓: navigate  Enter: send  V: verify  P: pair/unpair  Esc: close"),
             Line::raw(DIRECTION_LEGEND),
         ];
         let _ = terminal.draw(|frame| {

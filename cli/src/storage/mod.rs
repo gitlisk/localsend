@@ -57,6 +57,12 @@ impl Repository {
     }
 }
 
+/// Counts saved trusted devices using the same schema validation as the receiver.
+/// Unlike loading a repository, this does not create configuration or identity files.
+pub fn paired_count() -> anyhow::Result<usize> {
+    Ok(PairedDevices::load(&dir())?.iter().count())
+}
+
 /// The directory holding all persistent files:
 /// `$XDG_CONFIG_HOME/localsend-cli`, or `~/.config/localsend-cli`.
 ///

@@ -1,5 +1,7 @@
 mod app;
 mod banner;
+#[cfg(target_os = "linux")]
+mod clipboard;
 mod device_list;
 mod picker;
 mod sanitize;
@@ -14,6 +16,12 @@ use std::path::PathBuf;
 
 #[derive(Subcommand)]
 pub enum Command {
+    /// Receive files from paired devices and put complete batches on the Linux clipboard
+    Serve,
+
+    /// Print the saved trusted-device count without starting networking
+    PairedCount,
+
     /// Send one or more files or directories, or a text message
     Send {
         /// Destination device: an exact alias or IP address
@@ -61,12 +69,24 @@ const HELP_SECTIONS: &str = "Events:\n  \
                              W+R    Toggle receive via link: let browsers upload files over plain HTTP\n  \
                              Y/N/P  Accept / Decline / Accept-and-Pair an incoming request\n  \
                              Ctrl+C Cancel the current transfer or request, or quit when idle\n \
+                             \nClipboard service (Linux):\n  \
+                             serve  Receive over HTTPS from paired devices without a terminal\n  \
+                             Pair once in interactive mode with P before starting the service\n \
                              \nEnvironment Variables:\n  \
                              XDG_CONFIG_HOME, LOCALSEND_ALIAS, LOCALSEND_PORT, LOCALSEND_DESTINATION";
 
 fn main() -> anyhow::Result<()> {
     let args = Args::parse();
-    tokio::runtime::Runtime::new()?.block_on(app::run(args))
+    let clipboard_service = matches!(args.command, Some(Command::Serve));
+    let runtime = tokio::runtime::Runtime::new()?;
+    let result = runtime.block_on(app::run(args));
+    if clipboard_service {
+        // A wedged compositor can strand a blocking clipboard worker. The
+        // service exits after its timeout instead of accepting newer work;
+        // do not let runtime teardown wait for that worker indefinitely.
+        runtime.shutdown_timeout(std::time::Duration::from_secs(1));
+    }
+    result
 }
 
 #[cfg(test)]
@@ -165,5 +185,17 @@ mod tests {
         let args = Args::try_parse_from(["localsend-cli"]).unwrap();
 
         assert!(args.command.is_none());
+    }
+
+    #[test]
+    fn accepts_clipboard_service_without_paths_or_a_terminal_option() {
+        let args = Args::try_parse_from(["localsend-cli", "serve"]).unwrap();
+        assert!(matches!(args.command, Some(Command::Serve)));
+    }
+
+    #[test]
+    fn service_has_no_web_or_untrusted_mode() {
+        assert!(Args::try_parse_from(["localsend-cli", "serve", "--web"]).is_err());
+        assert!(Args::try_parse_from(["localsend-cli", "serve", "--accept-all"]).is_err());
     }
 }
